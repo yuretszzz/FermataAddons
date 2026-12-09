@@ -15,6 +15,10 @@
   let fsKey = null;
   let fsTryKey = null;
   let fsTries = 0;
+  let zoom = 1;
+  let panX = 0;
+  let panY = 0;
+  let pinch = null;
 
   const bg = () => !!settings.backgroundPlay;
   const hiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
@@ -88,7 +92,90 @@
 
   const requestFs = el => el ? el.requestFullscreen() : Promise.reject(new Error('no element'));
 
-  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) fsKey = videoId(); });
+  const playerContainer = () => {
+    const fs = document.fullscreenElement;
+    if (fs && (!video || fs.contains(video))) return fs;
+    return (video && video.closest('#player-container-id, #movie_player, #shorts-player, .html5-video-player')) || ytPlayer();
+  };
+
+  const applyZoom = () => {
+    if (!video) return;
+    if (zoom <= 1) {
+      video.style.transform = '';
+      video.style.transformOrigin = '';
+    } else {
+      video.style.transformOrigin = 'center center';
+      video.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    }
+  };
+
+  const resetZoom = () => {
+    if (zoom === 1 && panX === 0 && panY === 0) return;
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+    pinch = null;
+    applyZoom();
+  };
+
+  const clampPan = (x, y, s) => {
+    const c = playerContainer();
+    const cw = (c && c.clientWidth) || (video && video.offsetWidth) || 0;
+    const ch = (c && c.clientHeight) || (video && video.offsetHeight) || 0;
+    const vw = (video && video.offsetWidth) || cw;
+    const vh = (video && video.offsetHeight) || ch;
+    const mx = Math.max(0, (vw * s - cw) / 2);
+    const my = Math.max(0, (vh * s - ch) / 2);
+    return [Math.max(-mx, Math.min(mx, x)), Math.max(-my, Math.min(my, y))];
+  };
+
+  const touchSpan = t => {
+    const dx = t[0].clientX - t[1].clientX;
+    const dy = t[0].clientY - t[1].clientY;
+    return {
+      dist: Math.hypot(dx, dy),
+      mx: (t[0].clientX + t[1].clientX) / 2,
+      my: (t[0].clientY + t[1].clientY) / 2,
+    };
+  };
+
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 2 || !video) return;
+    const c = playerContainer();
+    if (!c || !c.contains(e.target)) return;
+    const s = touchSpan(e.touches);
+    if (s.dist < 1) return;
+    pinch = { dist: s.dist, mx: s.mx, my: s.my, zoom, panX, panY };
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2 || !video) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    const s = touchSpan(e.touches);
+    const next = Math.max(1, Math.min(8, pinch.zoom * (s.dist / pinch.dist)));
+    const [nx, ny] = clampPan(pinch.panX + (s.mx - pinch.mx), pinch.panY + (s.my - pinch.my), next);
+    zoom = next;
+    panX = nx;
+    panY = ny;
+    applyZoom();
+  }, { capture: true, passive: false });
+
+  const endPinch = e => {
+    if (!pinch || e.touches.length >= 2) return;
+    pinch = null;
+    if (zoom <= 1.03) resetZoom();
+  };
+  document.addEventListener('touchend', endPinch, { capture: true, passive: true });
+  document.addEventListener('touchcancel', endPinch, { capture: true, passive: true });
+
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) fsKey = videoId();
+    if (zoom > 1) {
+      [panX, panY] = clampPan(panX, panY, zoom);
+      applyZoom();
+    }
+  });
 
   const fullscreen = () => {
     const key = videoId();
@@ -150,6 +237,7 @@
       v.addEventListener('error', () => { if (v.error) api.notify('Playback failed: ' + (v.error.message || v.error.code), { error: true }); });
     }
     if (!v.paused) { wasPlaying = true; unmute(v); fullscreen(); }
+    if (zoom > 1) applyZoom();
     off = api.player.attach(v, meta);
   };
 
@@ -157,6 +245,7 @@
     if (attached && !attached.isConnected) detach();
     const v = document.querySelector('#movie_player video.html5-main-video, #shorts-player video.html5-main-video');
     if (v) attach(v);
+    if (zoom > 1 && video && !video.style.transform) applyZoom();
     if (settings.autoHighestQuality && !quality) highestQuality();
     skipAd();
   };
