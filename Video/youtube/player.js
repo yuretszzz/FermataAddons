@@ -370,9 +370,20 @@
       && v.readyState >= 2 && v.currentTime < v.duration - 0.5) v.currentTime = v.duration;
   };
 
+  // Heights of the YouTube quality levels.
+  const LEVEL_HEIGHT = { highres: 4320, hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480, medium: 360, small: 240, tiny: 144 };
+  // The short side of the screen in device pixels: on a car screen, the car display (1280x720 at 209 dpi gives 721,
+  // as the CSS size and the density are rounded; hence the slack of 16 pixels below).
+  const screenSide = () => Math.round(Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1));
+
+  // The highest level that the screen can show: more is not seen, only downloaded. A screen smaller than every
+  // level gets the lowest one.
   const applyHighest = p => {
     if (!p || typeof p.getAvailableQualityLevels !== 'function') return;
-    const best = (p.getAvailableQualityLevels() || []).find(l => l !== 'auto');
+    const levels = (p.getAvailableQualityLevels() || []).filter(l => LEVEL_HEIGHT[l]);
+    const side = screenSide() + 16;
+    const byHeight = (a, b) => LEVEL_HEIGHT[b] - LEVEL_HEIGHT[a];
+    const best = levels.filter(l => LEVEL_HEIGHT[l] <= side).sort(byHeight)[0] ?? levels.sort(byHeight).pop();
     if (!best || (p.getPlaybackQuality && p.getPlaybackQuality() === best)) return;
     if (typeof p.setPlaybackQualityRange === 'function') p.setPlaybackQualityRange(best, best);
     else if (typeof p.setPlaybackQuality === 'function') p.setPlaybackQuality(best);
