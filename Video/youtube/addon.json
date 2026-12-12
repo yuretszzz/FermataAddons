@@ -3,13 +3,13 @@
   "api": 1,
   "name": "YouTube",
   "description": "YouTube with ad skipping, SponsorBlock, best quality selection and background playback.",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "homepage": "https://github.com/AndreyPavlenko/FermataAddons",
   "icon": "icon.xml",
   "site": {
     "entry": "https://m.youtube.com/",
     "origins": ["*.youtube.com"],
-    "scripts": ["player.js", "sponsorblock.js"]
+    "scripts": ["player.js", "sponsorblock.js", "keyboard.js"]
   },
   "hosts": ["sponsor.ajay.app"],
   "settings": [
@@ -32,6 +32,27 @@
         { "value": "hook", "title": "Hook / greetings" },
         { "value": "music_offtopic", "title": "Non-music section" },
         { "value": "filler", "title": "Filler tangent" }
+      ],
+      "default": []
+    },
+    {
+      "key": "keyboard", "type": "choice", "title": "On-screen keyboard",
+      "description": "The Android Auto keyboard has Latin letters only. This one replaces it in the fields of the site.",
+      "options": [
+        { "value": "car", "title": "On the car screen" },
+        { "value": "always", "title": "Always" },
+        { "value": "off", "title": "Off" }
+      ],
+      "default": "car"
+    },
+    {
+      "key": "keyboardLanguages", "type": "multi", "title": "Keyboard languages",
+      "description": "None chosen: the languages of Fermata and of the phone, and English.",
+      "options": [
+        { "value": "en", "title": "English" }, { "value": "ru", "title": "Русский" }, { "value": "uk", "title": "Українська" },
+        { "value": "be", "title": "Беларуская" }, { "value": "de", "title": "Deutsch" }, { "value": "fr", "title": "Français" },
+        { "value": "es", "title": "Español" }, { "value": "it", "title": "Italiano" }, { "value": "pt", "title": "Português" },
+        { "value": "pl", "title": "Polski" }, { "value": "cs", "title": "Čeština" }, { "value": "tr", "title": "Türkçe" }
       ],
       "default": []
     }
