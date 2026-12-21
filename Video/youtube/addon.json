@@ -3,7 +3,7 @@
   "api": 1,
   "name": "YouTube",
   "description": "YouTube with ad skipping, SponsorBlock, best quality selection and background playback.",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "homepage": "https://github.com/AndreyPavlenko/FermataAddons",
   "icon": "icon.xml",
   "site": {

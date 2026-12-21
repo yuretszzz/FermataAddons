@@ -57,7 +57,10 @@
     fsTryKey = null;
     fsTries = 0;
     if (bg()) onHide();
-    else if (video && !video.paused) video.pause();
+    else {
+      startId = '';
+      if (video && !video.paused) video.pause();
+    }
   });
   ['pointerdown', 'click'].forEach(e => document.addEventListener(e, ev => { if (ev.isTrusted) lastTap = Date.now(); }, true));
 
@@ -74,6 +77,11 @@
       return '';
     }
   };
+
+  // Only the video reopened on launch, never subsequent in-page navigation.
+  let startId = location.pathname.startsWith('/shorts/') ? '' : videoId();
+  let startChecks = 0;
+  document.addEventListener('keydown', e => { if (e.isTrusted) startId = ''; }, true);
 
   const session = () => window.navigator.mediaSession && navigator.mediaSession.metadata;
   const canPlay = fn => { const p = ytPlayer(); return !!p && typeof p[fn] === 'function'; };
@@ -355,6 +363,24 @@
     const v = document.querySelector('#movie_player video.html5-main-video, #shorts-player video.html5-main-video')
       || document.querySelector('video.html5-main-video, #player-container-id video');
     if (v) attach(v);
+    if (startId) {
+      if (id !== startId || lastTap || cmdPauseAt || v?.ended || v?.error || (v && !v.paused && v.readyState >= 3)) {
+        startId = '';
+      } else if (v?.paused && !realHidden()) {
+        // A paused player can be offscreen, out of reach from the car.
+        const p = ytPlayer();
+        if (!startChecks) {
+          v.scrollIntoView({ block: 'center' });
+          startChecks++;
+        } else if (startChecks === 1 && typeof p?.playVideo === 'function') {
+          startChecks++;
+          p.playVideo();
+        } else if (v.readyState || v.currentSrc) {
+          startId = '';
+          v.play()?.catch(() => {});
+        }
+      }
+    }
     if (zoom > 1 && video && !video.hasAttribute('data-fermata-zoom')) applyZoom();
     if (settings.autoHighestQuality && !quality) highestQuality();
     skipAd();
