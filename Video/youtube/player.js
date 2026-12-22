@@ -13,6 +13,9 @@
   let hiddenAt = 0;
   let cmdPauseAt = 0;
   let wasPlaying = false;
+  let pausedAt = 0;
+  let shown = true;
+  let cut = false; // Playback was interrupted by hiding, not by the user: resumed when shown again.
   let fsKey = null;
   let fsTryKey = null;
   let fsTries = 0;
@@ -39,9 +42,15 @@
     v.play()?.catch(() => {});
   };
   const onHide = () => {
-    if (!bg()) return;
     hiddenAt = Date.now();
-    if (wasPlaying && video && video.paused) setTimeout(() => resumeBg(video), 0);
+    // WebView may pause the video before this event.
+    if (wasPlaying || hiddenAt - pausedAt < 1500) cut = true;
+    if (!bg()) {
+      wasPlaying = false;
+      video?.pause();
+    } else if (wasPlaying && video && video.paused) {
+      setTimeout(() => resumeBg(video), 0);
+    }
   };
   ['visibilitychange', 'webkitvisibilitychange'].forEach(e => [window, document].forEach(t =>
     t.addEventListener(e, ev => {
@@ -50,17 +59,16 @@
       if (realHidden()) onHide();
     }, true)));
   api.on('visible', v => {
+    shown = v;
     if (v) {
       if (video && !video.paused) fullscreen();
+      else if (cut || startId) armStart();
+      cut = false;
       return;
     }
     fsTryKey = null;
     fsTries = 0;
-    if (bg()) onHide();
-    else {
-      startId = '';
-      if (video && !video.paused) video.pause();
-    }
+    onHide();
   });
   ['pointerdown', 'click'].forEach(e => document.addEventListener(e, ev => { if (ev.isTrusted) lastTap = Date.now(); }, true));
 
@@ -78,9 +86,16 @@
     }
   };
 
-  // Only the video reopened on launch, never subsequent in-page navigation.
-  let startId = location.pathname.startsWith('/shorts/') ? '' : videoId();
+  // Only the video reopened on launch or shown again, never subsequent in-page navigation.
+  let startId = '';
+  let startAt = 0;
   let startChecks = 0;
+  const armStart = () => {
+    startId = location.pathname.startsWith('/shorts/') ? '' : videoId();
+    startAt = Date.now();
+    startChecks = 0;
+  };
+  armStart();
   document.addEventListener('keydown', e => { if (e.isTrusted) startId = ''; }, true);
 
   const session = () => window.navigator.mediaSession && navigator.mediaSession.metadata;
@@ -335,11 +350,16 @@
     moveEl?.addEventListener('touchmove', onMove, opts);
     if (!v.__fermata) {
       v.__fermata = true;
-      v.addEventListener('playing', () => { video = v; wasPlaying = true; unmute(v); fullscreen(); });
+      v.addEventListener('playing', () => { video = v; wasPlaying = true; cut = false; unmute(v); fullscreen(); });
       v.addEventListener('volumechange', () => { if (!v.paused) unmute(v); });
       // Android WebView pauses video natively when hidden/detached despite visibilitychange suppression.
       v.addEventListener('pause', () => {
-        if (bg() && !v.ended && Date.now() - hiddenAt < 1500 && Date.now() - lastTap > 1000 && Date.now() - cmdPauseAt > 1000) {
+        const now = Date.now();
+        const hiding = now - hiddenAt < 1500;
+        const forced = !v.ended && now - lastTap > 1000 && now - cmdPauseAt > 1000;
+        if (forced) pausedAt = now;
+        if (!hiding) cut = false;
+        if (bg() && hiding && forced) {
           setTimeout(() => resumeBg(v), 0);
         } else {
           wasPlaying = false;
@@ -364,9 +384,9 @@
       || document.querySelector('video.html5-main-video, #player-container-id video');
     if (v) attach(v);
     if (startId) {
-      if (id !== startId || lastTap || cmdPauseAt || v?.ended || v?.error || (v && !v.paused && v.readyState >= 3)) {
+      if (id !== startId || lastTap > startAt || cmdPauseAt > startAt || v?.ended || v?.error || (v && !v.paused && v.readyState >= 3)) {
         startId = '';
-      } else if (v?.paused && !realHidden()) {
+      } else if (v?.paused && shown && !realHidden()) {
         // A paused player can be offscreen, out of reach from the car.
         const p = ytPlayer();
         if (!startChecks) {
@@ -427,8 +447,13 @@
 
   // The other commands are done by player.attach.
   api.player.on('command', c => {
-    if (c.cmd === 'pause' || c.cmd === 'stop') { cmdPauseAt = Date.now(); wasPlaying = false; }
-    else if (c.cmd === 'next' || c.cmd === 'prev') prevNext(c.cmd === 'next');
+    if (c.cmd === 'pause' || c.cmd === 'stop') {
+      // A pause sent while already paused by hiding, e.g. on car disconnect, is not the user's.
+      if (wasPlaying || c.cmd === 'stop') cut = false;
+      if (c.cmd === 'stop') startId = '';
+      cmdPauseAt = Date.now();
+      wasPlaying = false;
+    } else if (c.cmd === 'next' || c.cmd === 'prev') prevNext(c.cmd === 'next');
   });
   // progress arrives via evaluateJavascript, which carries user activation for fullscreen on resume.
   api.player.on('progress', () => { if (video && !video.paused) fullscreen(); });
